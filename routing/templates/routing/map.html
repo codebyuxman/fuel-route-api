@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Route and fuel stops</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0 360px 0 0; }
+    aside { position: absolute; top: 0; right: 0; bottom: 0; width: 360px; overflow-y: auto;
+            padding: 16px; box-sizing: border-box; background: #fafafa; border-left: 1px solid #ddd; }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    .muted { color: #666; font-size: 13px; }
+    .total { font-size: 22px; font-weight: 600; margin: 12px 0 4px; }
+    ol { padding-left: 20px; }
+    li { margin-bottom: 10px; font-size: 14px; }
+    @media (max-width: 700px) { #map { inset: 0 0 45% 0; } aside { top: 55%; width: 100%; border-left: 0; border-top: 1px solid #ddd; } }
+  </style>
+</head>
+<body>
+<div id="map"></div>
+<aside>
+  <h1>{{ trip.start.query }} → {{ trip.finish.query }}</h1>
+  <div class="muted">{{ trip.summary.distance_miles }} miles · ~{{ trip.summary.drive_time_hours }} h driving</div>
+  <div class="total">${{ trip.summary.total_fuel_cost }}</div>
+  <div class="muted">{{ trip.summary.gallons_purchased }} gal bought over {{ trip.summary.fuel_stops }} stop{{ trip.summary.fuel_stops|pluralize }}
+    (500 mi range, 10 mpg)</div>
+  <ol>
+    {% for s in trip.fuel_stops %}
+      <li><strong>{{ s.name }}</strong><br>
+        {{ s.city }}, {{ s.state }} · mile {{ s.mile_marker }}<br>
+        ${{ s.price_per_gallon }}/gal × {{ s.gallons }} gal = <strong>${{ s.cost }}</strong></li>
+    {% empty %}
+      <li>No stops needed: the starting fuel covers the trip.</li>
+    {% endfor %}
+  </ol>
+</aside>
+{{ trip_json|json_script:"trip-data" }}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const trip = JSON.parse(document.getElementById("trip-data").textContent);
+  // Vector layers need a view before they are added; fitBounds refines it below.
+  const map = L.map("map").setView([39.5, -98.35], 4);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 18, attribution: "&copy; OpenStreetMap contributors"
+  }).addTo(map);
+  const line = L.geoJSON(trip.route, { style: { color: "#2563eb", weight: 5 } }).addTo(map);
+  L.marker([trip.start.lat, trip.start.lon]).addTo(map).bindPopup("Start: " + trip.start.label);
+  L.marker([trip.finish.lat, trip.finish.lon]).addTo(map).bindPopup("Finish: " + trip.finish.label);
+  trip.fuel_stops.forEach(s => {
+    L.circleMarker([s.lat, s.lon], { radius: 9, color: "#b45309", fillColor: "#f59e0b", fillOpacity: 0.9 })
+      .addTo(map)
+      .bindTooltip(String(s.stop), { permanent: true, direction: "center", className: "" })
+      .bindPopup(`<b>${s.name}</b><br>${s.city}, ${s.state}<br>$${s.price_per_gallon}/gal · ${s.gallons} gal · $${s.cost}`);
+  });
+  map.fitBounds(line.getBounds(), { padding: [20, 20] });
+</script>
+</body>
+</html>
